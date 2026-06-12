@@ -1,0 +1,31 @@
+{
+  "teacher (haiku, gated)": {
+    "states_total": 1.0,
+    "states_recoverable": 1.0,
+    "states_pct_or_annual": 1.0,
+    "names_top_opportunity": 1.0,
+    "no_hallucinated_dollars": 1.0,
+    "overall": 1.0,
+    "perfect_rate": 1.0
+  },
+  "base (Qwen2.5-0.5B-Instruct)": {
+    "states_total": 1.0,
+    "states_recoverable": 0.75,
+    "states_pct_or_annual": 0.9833333333333333,
+    "names_top_opportunity": 1.0,
+    "no_hallucinated_dollars": 0.8833333333333333,
+    "overall": 0.9233333333333333,
+    "perfect_rate": 0.6666666666666666,
+    "secs_per_summary": 2.4577362815539043
+  },
+  "tuned (base + LoRA)": {
+    "states_total": 1.0,
+    "states_recoverable": 1.0,
+    "states_pct_or_annual": 1.0,
+    "names_top_opportunity": 1.0,
+    "no_hallucinated_dollars": 1.0,
+    "overall": 1.0,
+    "perfect_rate": 1.0,
+    "secs_per_summary": 2.302035137017568
+  }
+}

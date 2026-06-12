@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+      - name: Set up environment
+        run: uv venv --python 3.12
+      - name: Install (light stack; training extras are not exercised in CI)
+        # cost-engine resolves from its public GitHub repo here; the local
+        # [tool.uv.sources] path override only applies to dev checkouts.
+        run: |
+          uv pip install 'cost-engine @ git+https://github.com/zkann/cost-engine'
+          uv pip install -e ".[dev]" --no-sources
+      - name: Lint
+        run: uv run ruff check src tests
+      - name: Test
+        run: uv run pytest -q
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest
+          detect --source=/repo --redact --no-banner --exit-code 1

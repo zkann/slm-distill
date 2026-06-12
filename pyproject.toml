@@ -1,0 +1,56 @@
+[project]
+name = "slm-distill"
+version = "0.1.0"
+description = "Distill a frontier model's narrow skill into a small local model, and prove it with deterministic evals."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Zak Kann", email = "zak@zakkann.com" }]
+keywords = ["fine-tuning", "lora", "distillation", "slm", "evals"]
+
+# Light by default: dataset generation and the faithfulness evaluator run
+# without torch. Training/inference pull the heavy stack via [train].
+dependencies = [
+    "typer>=0.12",
+    "rich>=13.7",
+    "cost-engine>=0.2.0",
+    "anthropic>=0.39",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch>=2.4",
+    "transformers>=4.46",
+    "peft>=0.13",
+    "accelerate>=1.0",
+]
+dev = ["pytest>=8.2", "ruff>=0.6"]
+
+[project.scripts]
+slm-distill = "slm_distill.cli:app"
+
+[tool.uv.sources]
+# Local dev resolves the sibling checkout; CI installs from the public GitHub repo.
+cost-engine = { path = "../finops/cost-engine", editable = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/slm_distill"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/slm_distill/cli.py" = ["B008"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
