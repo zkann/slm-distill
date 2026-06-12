@@ -1,8 +1,8 @@
 """Evaluate base vs fine-tuned vs teacher on the held-out test split.
 
 The teacher column needs no new API calls: the test JSONL's responses *are*
-gated teacher outputs, so its faithfulness is 100% by construction; it's shown
-as the ceiling. Base and tuned generate fresh summaries locally (greedy).
+gated teacher outputs, so it scores 100% by construction; it's shown as the
+ceiling. Base and tuned generate fresh outputs locally (greedy).
 """
 
 from __future__ import annotations
@@ -11,16 +11,16 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .faithfulness import aggregate, evaluate_summary
+from .task import Task, aggregate
 from .train import DEFAULT_BASE_MODEL, pick_device
 
-# Cost framing: what 1,000 summaries cost via the teacher API vs locally.
-# Haiku 4.5 pricing; measured ~310 input + ~110 output tokens per summary.
+# Cost framing: roughly what 1,000 calls cost via the teacher API vs locally.
+# Haiku 4.5 pricing at ~310 input + ~110 output tokens per call.
 TEACHER_COST_PER_1K = (310 * 1.00 + 110 * 5.00) / 1_000_000 * 1000
 
 
 def _generate(
-    model: Any, tokenizer: Any, prompts: list[str], device: str
+    model: Any, tokenizer: Any, prompts: list[str], device: str, max_new_tokens: int
 ) -> tuple[list[str], float]:
     import torch
 
@@ -38,7 +38,7 @@ def _generate(
         with torch.no_grad():
             generated = model.generate(
                 input_ids,
-                max_new_tokens=220,
+                max_new_tokens=max_new_tokens,
                 do_sample=False,
                 pad_token_id=tokenizer.pad_token_id or tokenizer.eos_token_id,
             )
@@ -49,6 +49,7 @@ def _generate(
 
 
 def evaluate_systems(
+    task: Task,
     test_rows: list[dict[str, Any]],
     adapter_dir: Path | None,
     base_model: str = DEFAULT_BASE_MODEL,
@@ -58,25 +59,26 @@ def evaluate_systems(
 
     rows = test_rows[:limit] if limit else test_rows
     prompts = [row["prompt"] for row in rows]
-    reports = [row["report"] for row in rows]
+    cases = [row["case"] for row in rows]
     device = pick_device()
+    max_new = task.max_output_tokens
 
     results: dict[str, dict[str, float]] = {}
 
     # Teacher ceiling: the gated responses already in the test split.
-    teacher_scores = [
-        evaluate_summary(r["response"], rep) for r, rep in zip(rows, reports, strict=True)
-    ]
-    results["teacher (haiku, gated)"] = aggregate(teacher_scores)
+    results["teacher (haiku, gated)"] = aggregate(
+        [task.checks(r["response"], c) for r, c in zip(rows, cases, strict=True)]
+    )
 
     tokenizer = AutoTokenizer.from_pretrained(base_model)
     base = AutoModelForCausalLM.from_pretrained(base_model).to(device)
     base.eval()
-    base_out, base_secs = _generate(base, tokenizer, prompts, device)
-    results[f"base ({base_model.split('/')[-1]})"] = aggregate(
-        [evaluate_summary(o, rep) for o, rep in zip(base_out, reports, strict=True)]
+    base_out, base_secs = _generate(base, tokenizer, prompts, device, max_new)
+    base_name = f"base ({base_model.split('/')[-1]})"
+    results[base_name] = aggregate(
+        [task.checks(o, c) for o, c in zip(base_out, cases, strict=True)]
     )
-    results[f"base ({base_model.split('/')[-1]})"]["secs_per_summary"] = base_secs / len(rows)
+    results[base_name]["secs_per_call"] = base_secs / len(rows)
 
     if adapter_dir is not None:
         from peft import PeftModel
@@ -84,10 +86,10 @@ def evaluate_systems(
         tuned = AutoModelForCausalLM.from_pretrained(base_model)
         tuned = PeftModel.from_pretrained(tuned, str(adapter_dir)).to(device)
         tuned.eval()
-        tuned_out, tuned_secs = _generate(tuned, tokenizer, prompts, device)
+        tuned_out, tuned_secs = _generate(tuned, tokenizer, prompts, device, max_new)
         results["tuned (base + LoRA)"] = aggregate(
-            [evaluate_summary(o, rep) for o, rep in zip(tuned_out, reports, strict=True)]
+            [task.checks(o, c) for o, c in zip(tuned_out, cases, strict=True)]
         )
-        results["tuned (base + LoRA)"]["secs_per_summary"] = tuned_secs / len(rows)
+        results["tuned (base + LoRA)"]["secs_per_call"] = tuned_secs / len(rows)
 
     return results

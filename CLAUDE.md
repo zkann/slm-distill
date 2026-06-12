@@ -1,32 +1,40 @@
 # slm-distill
 
-Tool 3 of OpsCenter (see `../CLAUDE.md`). Distills the FinOps report-narration
-task from Claude Haiku into Qwen2.5-0.5B-Instruct via LoRA, with deterministic
-numeric-faithfulness evals as the headline. Public, single repo, MIT.
+Tool 3 of OpsCenter (see `../CLAUDE.md`). A small framework for distilling a
+frontier model's narrow skill into a tiny local model (LoRA on
+Qwen2.5-0.5B-Instruct), proven with deterministic evals. Public, MIT.
 
-It exists to make fine-tuning + HuggingFace claimable with a public artifact
-(the fact sheet previously listed both as confirmed-NOT). Honest scope:
-portfolio-grade, one narrow task, no sweeps, no serving stack.
+It exists to make fine-tuning + HuggingFace claimable with a public artifact.
+Honest scope: portfolio-grade, no sweeps, no serving, in-distribution tests.
 
-## Layout
+## Architecture
 
-- `reports.py`: perturbs cost-engine's synthetic CUR (rescale/drop/null columns,
-  sorted before RNG draws, polars unique() is unordered) so every example is a
-  different account; ground truth comes from real analysis output
-- `prompts.py`: facts digest + instruction; teacher and student get identical input
-- `faithfulness.py`: the 5 deterministic checks incl. no_hallucinated_dollars;
-  gates training data AND scores the eval
-- `dataset.py`: Haiku teacher -> gate -> train/val/test JSONL (committed in data/)
-- `train.py`: plain transformers Trainer + peft LoRA, prompt-masked labels,
-  MPS/CUDA/CPU; no TRL on purpose (API churn, auditability)
-- `evaluate.py` / `cli.py`: gen-data / train / eval / infer
+A task = three functions (`task.py` defines the ABC):
+- `case(seed)` -> ground-truth payload, deterministic given seed, diverse
+- `prompt(case)` -> model input (teacher and student see the same prompt)
+- `checks(output, case)` -> named deterministic booleans
+
+The checks gate the training data AND score the eval; `passes_gate` = all
+true. Everything else is framework: `dataset.py` (teacher -> gate -> JSONL),
+`train.py` (plain transformers Trainer + peft, prompt-masked labels, no TRL
+on purpose), `evaluate.py` (base vs tuned vs teacher), `cli.py` (--task on
+every command; per-task dirs `data/<task>/`, `out/<task>/`).
+
+Built-in tasks register in `tasks/__init__.py::REGISTRY`; user tasks load by
+file path exposing module-level `TASK` (`load_task` in task.py).
+
+- `tasks/finops_summary.py`: prose narration; perturbed cost-engine reports
+  (sort before RNG draws — polars unique() is unordered); hallucinated-dollar
+  check is the signature metric
+- `tasks/invoice_extract.py`: strict-JSON extraction; planted PO/account
+  distractors, human->ISO dates, sometimes-null due_date
 
 ## Conventions
 
-- Heavy deps live in the `[train]` extra; core tests run torch-free (CI runs
-  only the light stack + lint + gitleaks).
-- cost-engine resolves from the sibling checkout locally (`[tool.uv.sources]`)
-  and from the public GitHub repo in CI (`--no-sources`).
-- The faithfulness gate is load-bearing: never train on an ungated example.
-- Committed dataset in `data/` keeps train/eval runnable without an API key;
-  `out/` (adapters, checkpoints) is gitignored.
+- Heavy deps in `[train]` extra; core tests run torch-free; CI = light stack
+  + lint + gitleaks (cost-engine from GitHub via --no-sources; uv run uses
+  --no-project in CI).
+- Never train on an ungated example. Committed datasets in `data/<task>/`
+  keep train/eval runnable without keys; `out/` is gitignored.
+- transformers 5.x: render chat template to text, then tokenize (apply_chat_
+  template's tokenize=True return type changed).

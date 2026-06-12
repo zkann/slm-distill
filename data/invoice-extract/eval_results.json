@@ -1,0 +1,31 @@
+{
+  "teacher (haiku, gated)": {
+    "valid_json": 1.0,
+    "vendor_correct": 1.0,
+    "invoice_number_correct": 1.0,
+    "total_correct": 1.0,
+    "due_date_correct": 1.0,
+    "overall": 1.0,
+    "perfect_rate": 1.0
+  },
+  "base (Qwen2.5-0.5B-Instruct)": {
+    "valid_json": 1.0,
+    "vendor_correct": 1.0,
+    "invoice_number_correct": 1.0,
+    "total_correct": 0.9,
+    "due_date_correct": 0.9,
+    "overall": 0.96,
+    "perfect_rate": 0.8,
+    "secs_per_call": 0.8787400245666503
+  },
+  "tuned (base + LoRA)": {
+    "valid_json": 1.0,
+    "vendor_correct": 1.0,
+    "invoice_number_correct": 1.0,
+    "total_correct": 1.0,
+    "due_date_correct": 1.0,
+    "overall": 1.0,
+    "perfect_rate": 1.0,
+    "secs_per_call": 1.5056995272636413
+  }
+}
